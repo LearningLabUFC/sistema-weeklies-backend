@@ -439,6 +439,18 @@ def svc_delete_task(
     if not (_is_admin(current_user) or _is_lider_do_setor(db, task.setor_id, current_user)):
         raise ForbiddenError("Apenas o líder do setor ou admin pode remover tasks.")
 
+    if (task.status == "EM_AUDITORIA" and task.usuario_id == current_user.id):
+        raise ForbiddenError("Você não pode remover sua própria tarefa em auditoria.")
+
+    if (
+        task.status == "EM_AUDITORIA"
+        and _is_lider_do_setor(db, task.setor_id, task.usuario)
+        and not _is_admin(current_user)
+    ):
+        raise ForbiddenError(
+            "Tarefas de líderes em auditoria só podem ser removidas por administradores."
+        )
+
     if task.status == "REMOVIDA_PELO_LIDER":
         raise BadRequestError("Esta task já foi removida.")
 

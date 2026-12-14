@@ -404,3 +404,155 @@ def test_governanca_auditoria_tasks_lider(client, db_session):
     assert resp_admin.status_code == 200
     assert resp_admin.json()["status"] == "CONCLUIDA"
 
+def test_lider_nao_pode_remover_propria_task_em_auditoria(client, db_session):
+    autor = _criar_usuario_com_papel(
+        db_session,
+        "Lider Autor",
+        f"LA{uuid4().hex[:6]}",
+        papel="lider",
+    )
+
+    task = Task(
+        usuario_id=autor.user.id,
+        setor_id=TestID.SETOR_TESTE,
+        titulo="Tarefa de lider em auditoria",
+        status="EM_AUDITORIA",
+        prazo_conclusao=get_now_fortaleza().date() - timedelta(days=1),
+        entrada_auditoria_em=datetime.now(timezone.utc),
+    )
+    db_session.add(task)
+    db_session.commit()
+
+    resp = client.delete(f"/tasks/{task.id}", headers=autor.headers)
+    assert resp.status_code == 403, resp.text
+
+    db_session.refresh(task)
+    assert task.status == "EM_AUDITORIA"
+    assert task.removida_por is None
+
+
+def test_lider_nao_pode_remover_task_de_outro_lider_em_auditoria(client, db_session):
+    autor = _criar_usuario_com_papel(
+        db_session,
+        "Lider Autor",
+        f"LA{uuid4().hex[:6]}",
+        papel="lider",
+    )
+    executor = _criar_usuario_com_papel(
+        db_session,
+        "Lider Par",
+        f"EX{uuid4().hex[:6]}",
+        papel="lider",
+    )
+
+    task = Task(
+        usuario_id=autor.user.id,
+        setor_id=TestID.SETOR_TESTE,
+        titulo="Tarefa de lider em auditoria",
+        status="EM_AUDITORIA",
+        prazo_conclusao=get_now_fortaleza().date() - timedelta(days=1),
+        entrada_auditoria_em=datetime.now(timezone.utc),
+    )
+    db_session.add(task)
+    db_session.commit()
+
+    resp = client.delete(f"/tasks/{task.id}", headers=executor.headers)
+    assert resp.status_code == 403, resp.text
+
+    db_session.refresh(task)
+    assert task.status == "EM_AUDITORIA"
+    assert task.removida_por is None
+
+
+def test_admin_pode_remover_task_de_lider_em_auditoria(client, db_session):
+    autor = _criar_usuario_com_papel(
+        db_session,
+        "Lider Autor",
+        f"LA{uuid4().hex[:6]}",
+        papel="lider",
+    )
+    executor = _criar_usuario_com_papel(
+        db_session,
+        "ADMIN",
+        f"EX{uuid4().hex[:6]}",
+        global_role=RoleID.ADMIN,
+    )
+
+    task = Task(
+        usuario_id=autor.user.id,
+        setor_id=TestID.SETOR_TESTE,
+        titulo="Tarefa de lider em auditoria",
+        status="EM_AUDITORIA",
+        prazo_conclusao=get_now_fortaleza().date() - timedelta(days=1),
+        entrada_auditoria_em=datetime.now(timezone.utc),
+    )
+    db_session.add(task)
+    db_session.commit()
+
+    resp = client.delete(f"/tasks/{task.id}", headers=executor.headers)
+    assert resp.status_code == 200, resp.text
+
+    db_session.refresh(task)
+    assert task.status == "REMOVIDA_PELO_LIDER"
+    assert task.removida_por == executor.user.id
+
+
+def test_super_admin_pode_remover_task_de_lider_em_auditoria(client, db_session):
+    autor = _criar_usuario_com_papel(
+        db_session,
+        "Lider Autor",
+        f"LA{uuid4().hex[:6]}",
+        papel="lider",
+    )
+    executor = _criar_usuario_com_papel(
+        db_session,
+        "SUPER_ADMIN",
+        f"EX{uuid4().hex[:6]}",
+        global_role=RoleID.SUPER_ADMIN,
+    )
+
+    task = Task(
+        usuario_id=autor.user.id,
+        setor_id=TestID.SETOR_TESTE,
+        titulo="Tarefa de lider em auditoria",
+        status="EM_AUDITORIA",
+        prazo_conclusao=get_now_fortaleza().date() - timedelta(days=1),
+        entrada_auditoria_em=datetime.now(timezone.utc),
+    )
+    db_session.add(task)
+    db_session.commit()
+
+    resp = client.delete(f"/tasks/{task.id}", headers=executor.headers)
+    assert resp.status_code == 200, resp.text
+
+    db_session.refresh(task)
+    assert task.status == "REMOVIDA_PELO_LIDER"
+    assert task.removida_por == executor.user.id
+
+
+def test_admin_nao_pode_remover_propria_task_em_auditoria(client, db_session):
+    autor = _criar_usuario_com_papel(
+        db_session,
+        "Lider Autor",
+        f"LA{uuid4().hex[:6]}",
+        papel="lider",
+        global_role=RoleID.ADMIN,
+    )
+
+    task = Task(
+        usuario_id=autor.user.id,
+        setor_id=TestID.SETOR_TESTE,
+        titulo="Tarefa de lider em auditoria",
+        status="EM_AUDITORIA",
+        prazo_conclusao=get_now_fortaleza().date() - timedelta(days=1),
+        entrada_auditoria_em=datetime.now(timezone.utc),
+    )
+    db_session.add(task)
+    db_session.commit()
+
+    resp = client.delete(f"/tasks/{task.id}", headers=autor.headers)
+    assert resp.status_code == 403, resp.text
+
+    db_session.refresh(task)
+    assert task.status == "EM_AUDITORIA"
+    assert task.removida_por is None
